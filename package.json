@@ -59,7 +59,7 @@
     "@spglib/moyo-wasm": "^0.21.0",
     "@types/node": "^26.6.5",
     "@types/three": "^0.186.0",
-    "prettier": "3.9.10",
+    "prettier": "3.10.1",
     "publint": "0.3.25",
     "three": "^0.186.1",
     "typescript": "^7.0.2",

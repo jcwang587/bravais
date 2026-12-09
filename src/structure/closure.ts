@@ -6,7 +6,7 @@ import {
 import type { Site, SymmetryOperation } from "./types.js";
 
 export interface ListingClosure {
-  /** Some listed site is a symmetry image of another: the list is already expanded, fully or partly. */
+  /** Most listed sites are symmetry images of other listed sites: the list is already expanded. */
   preExpanded: boolean;
   /** Every image of every listed site is itself a listed site. */
   closed: boolean;
@@ -14,10 +14,11 @@ export interface ListingClosure {
 
 /**
  * How the listed sites relate to the operations. An asymmetric unit lists
- * no site that is an image of another, and its images are new positions,
- * as they should be. A list that is already expanded repeats such images,
- * and then the operations must map the list onto itself, or they are not
- * the symmetry of these atoms.
+ * few sites that are images of others, such as both halves of a disordered
+ * atom split across a mirror, and the images of its sites are new
+ * positions, as they should be. A list that is already expanded repeats the
+ * images of most of its sites, and then the operations must map the list
+ * onto itself, or they are not the symmetry of these atoms.
  */
 export function listingClosure(
   sites: Site[],
@@ -27,18 +28,21 @@ export function listingClosure(
   for (const site of sites) {
     positions.add(site.fractional);
   }
-  let preExpanded = false;
+  let images = 0;
   let closed = true;
   sites.forEach((site, siteIndex) => {
+    let isImage = false;
     for (const operation of operations) {
       const hits = positions.near(applyOperation(operation, site.fractional));
-      if (hits.some((hit) => hit !== siteIndex)) {
-        preExpanded = true;
-      }
       if (hits.length === 0) {
         closed = false;
+      } else if (hits.some((hit) => hit !== siteIndex)) {
+        isImage = true;
       }
     }
+    if (isImage) {
+      images += 1;
+    }
   });
-  return { preExpanded, closed };
+  return { preExpanded: images * 2 > sites.length, closed };
 }

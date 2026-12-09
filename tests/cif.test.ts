@@ -157,6 +157,36 @@ describe("structure from CIF", () => {
     });
   });
 
+  it("skips dummy sites, whose coordinates are meaningless", () => {
+    const text = [
+      "data_t",
+      "_cell_length_a 7.8",
+      "_cell_length_b 7.8",
+      "_cell_length_c 7.8",
+      "_cell_angle_alpha 90",
+      "_cell_angle_beta 90",
+      "_cell_angle_gamma 90",
+      "_symmetry_space_group_name_H-M 'P 1'",
+      "loop_",
+      "_atom_site_label",
+      "_atom_site_type_symbol",
+      "_atom_site_fract_x",
+      "_atom_site_fract_y",
+      "_atom_site_fract_z",
+      "_atom_site_occupancy",
+      "_atom_site_calc_flag",
+      "Mo1 Mo6+ 0. 0. 0. 1. d",
+      "O1 O2- 0.25 0.25 0.25 1. d",
+      "F1 F1- -1. -1. -1. 6. dum",
+      "DUM1 . 0.6 0.4 0.3 . DUM",
+    ].join("\n");
+    const parsed = parseCifStructure(parseCif(text).blocks[0]!);
+    expect(parsed.sites.map((site) => [site.label, site.species])).toEqual([
+      ["Mo1", [{ element: "Mo", occupancy: 1 }]],
+      ["O1", [{ element: "O", occupancy: 1 }]],
+    ]);
+  });
+
   it("reads non-standard settings as written, with their Hall symbols", () => {
     const gypsum = parseCifStructure(
       parseCif(fixture("CaSO4-2H2O-2300259.cif")).blocks[0]!,

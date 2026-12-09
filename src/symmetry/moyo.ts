@@ -74,6 +74,19 @@ function normalizeSymbol(symbol: string): string {
 }
 
 /**
+ * Spaces separate the parts of a Hall symbol, so they are kept, one apart:
+ * `P 6 2` (P622) and `P 62` (P6_2) are different groups.
+ */
+function normalizeHallSymbol(symbol: string): string {
+  return symbol
+    .replace(/_/g, " ")
+    .trim()
+    .replace(/\s+/g, " ")
+    .replace(/\s*([()])\s*/g, "$1")
+    .toLowerCase();
+}
+
+/**
  * Split a CIF Hermann-Mauguin symbol into its symbol and setting suffix:
  * `R -3 m :H` and `R -3 m H` give `r-3m` and `h`; `P 1 21/c 1` gives
  * `p121/c1` and null, its trailing 1 being part of the full symbol.
@@ -117,9 +130,9 @@ function entriesForSymbol(info: SpaceGroupInfo): MoyoHallSymbolEntry[] {
     (entry) => info.number === null || entry.number === info.number,
   );
   if (info.hallSymbol) {
-    const wanted = normalizeSymbol(info.hallSymbol);
+    const wanted = normalizeHallSymbol(info.hallSymbol);
     const byHall = entries.filter(
-      (entry) => normalizeSymbol(entry.hall_symbol) === wanted,
+      (entry) => normalizeHallSymbol(entry.hall_symbol) === wanted,
     );
     if (byHall.length > 0) {
       return byHall;

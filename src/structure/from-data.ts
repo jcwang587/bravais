@@ -39,8 +39,9 @@ export interface StructureData {
   lattice: LatticeParameters | { vectors: Mat3 };
   /**
    * The sites as listed: an asymmetric unit that `operations` or
-   * `spaceGroup` expands, or every atom of the cell. Species within 1e-4 of
-   * one position belong to one site, as the rows of a CIF do.
+   * `spaceGroup` expands, or every atom of the cell. Species within 1e-3 of
+   * one position, in fractional coordinates, belong to one site, as the rows
+   * of a CIF do.
    */
   sites: SiteData[];
   /**

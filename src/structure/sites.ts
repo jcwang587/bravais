@@ -1,8 +1,5 @@
-import { PositionIndex, wrap } from "./fractional.js";
+import { EQUIVALENT_TOLERANCE, PositionIndex, wrap } from "./fractional.js";
 import type { Site, Species, Vec3 } from "./types.js";
-
-/** Rows this close in fractional coordinates describe one site. */
-export const SITE_MERGE_TOLERANCE = 1e-4;
 
 /** Totals this far above 1 are more than rounding. */
 const OVERFULL_TOLERANCE = 1e-6;
@@ -15,7 +12,8 @@ export interface SiteRow {
   fractional: Vec3;
 }
 
-function mergeSpecies(
+/** Add a species to a site: a repeated element adds up, and the list stays sorted. */
+export function mergeSpecies(
   species: Species[],
   element: string,
   occupancy: number,
@@ -34,7 +32,7 @@ function mergeSpecies(
  * little more, and some files list far more; either way the species are
  * scaled down to a full site, so the drawn atom makes sense.
  */
-function scaleOverfullSites(sites: Site[]): void {
+export function scaleOverfullSites(sites: Site[]): void {
   for (const site of sites) {
     const total = site.species.reduce(
       (sum, species) => sum + species.occupancy,
@@ -51,14 +49,15 @@ function scaleOverfullSites(sites: Site[]): void {
 /**
  * Sites from rows of one species at one position, the way a CIF lists its
  * atoms. Positions are wrapped into the cell. Rows within
- * `SITE_MERGE_TOLERANCE` of an earlier row join its site, which keeps that
- * row's label, adds up the occupancy of a repeated element and sorts its
- * species by descending occupancy. A site whose occupancies add up to more
- * than 1 is scaled down to a full site.
+ * `EQUIVALENT_TOLERANCE` of an earlier row join its site, the tolerance that
+ * makes them one atom when the cell is filled. The site keeps that row's
+ * label, adds up the occupancy of a repeated element and sorts its species
+ * by descending occupancy. A site whose occupancies add up to more than 1 is
+ * scaled down to a full site.
  */
 export function assembleSites(rows: Iterable<SiteRow>): Site[] {
   const sites: Site[] = [];
-  const positions = new PositionIndex(SITE_MERGE_TOLERANCE);
+  const positions = new PositionIndex(EQUIVALENT_TOLERANCE);
   for (const row of rows) {
     const fractional: Vec3 = [
       wrap(row.fractional[0]),

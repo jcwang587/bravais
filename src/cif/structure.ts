@@ -60,9 +60,15 @@ function readSites(block: CifBlock): Site[] {
   const labels = loopColumn(loop, "_atom_site_label");
   const typeSymbols = loopColumn(loop, "_atom_site_type_symbol");
   const occupancies = loopColumn(loop, "_atom_site_occupancy");
+  const calcFlags = loopColumn(loop, "_atom_site_calc_flag");
   const rows: SiteRow[] = [];
 
   for (let row = 0; row < loop.rows.length; row += 1) {
+    // A dummy site, such as a ring centroid or atoms counted but not
+    // located, has meaningless coordinates: no atom is drawn there.
+    if (calcFlags?.[row]?.toLowerCase() === "dum") {
+      continue;
+    }
     const x = parseCifNumber(xs[row]);
     const y = parseCifNumber(ys[row]);
     const z = parseCifNumber(zs[row]);

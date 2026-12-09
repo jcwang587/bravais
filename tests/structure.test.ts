@@ -92,6 +92,17 @@ describe("moyo", () => {
     ).toHaveLength(4);
   });
 
+  it("tells Hall symbols apart by their spaces", async () => {
+    const operations = (hallSymbol: string) =>
+      operationsForSpaceGroup({ number: null, symbol: null, hallSymbol });
+    expect(await operations("P 6 2")).toHaveLength(12);
+    expect(await operations("P 62")).toHaveLength(6);
+    expect(await operations("P 3 2")).toHaveLength(6);
+    expect(await operations("P 32")).toHaveLength(3);
+    expect(await operations("  -P   2ybc ")).toHaveLength(4);
+    expect(await operations("P 31 2(0 0 4)")).toHaveLength(6);
+  });
+
   it("rejects unknown symbols", async () => {
     await expect(
       operationsForSpaceGroup({
@@ -120,6 +131,43 @@ describe("expansion", () => {
     expect(counts.Co).toBeCloseTo(1, 2);
     expect(counts.Mn).toBeCloseTo(1, 2);
     expect(counts.Ni).toBeCloseTo(1, 2);
+  });
+
+  it("keeps both species of a mixed site whose rows differ in the fourth decimal", async () => {
+    const mixedSite = (...operations: string[]) =>
+      [
+        "data_t",
+        "_cell_length_a 5",
+        "_cell_length_b 5",
+        "_cell_length_c 5",
+        "_cell_angle_alpha 90",
+        "_cell_angle_beta 90",
+        "_cell_angle_gamma 90",
+        "loop_",
+        "_symmetry_equiv_pos_as_xyz",
+        ...operations.map((operation) => `'${operation}'`),
+        "loop_",
+        "_atom_site_label",
+        "_atom_site_type_symbol",
+        "_atom_site_fract_x",
+        "_atom_site_fract_y",
+        "_atom_site_fract_z",
+        "_atom_site_occupancy",
+        "Ti1 Ti 0.1234 0.2 0.3 0.6",
+        "Mn1 Mn 0.1238 0.2 0.3 0.4",
+        "O1 O 0.4 0.1 0.2 1",
+      ].join("\n");
+    const triclinic = expandStructure(await readCif(mixedSite("x, y, z")));
+    expect(triclinic.sites).toHaveLength(2);
+    expect(composition(triclinic.sites)).toEqual({ Ti: 0.6, Mn: 0.4, O: 1 });
+    const centric = expandStructure(
+      await readCif(mixedSite("x, y, z", "-x, -y, -z")),
+    );
+    expect(centric.sites).toHaveLength(4);
+    const counts = composition(centric.sites);
+    expect(counts.Ti).toBeCloseTo(1.2, 9);
+    expect(counts.Mn).toBeCloseTo(0.8, 9);
+    expect(counts.O).toBe(2);
   });
 
   it("expands the zeolite's partly occupied sites to their full multiplicities", async () => {
@@ -204,6 +252,80 @@ describe("symmetry fit", () => {
       ...sites("Co1 0.1 0.2 0.3", "Co2 0.9 0.8 0.7"),
     ].join("\n");
     await expect(readCif(text)).rejects.toThrow(CifStructureError);
+  });
+
+  const occupiedSites = (...rows: string[]) => [
+    "loop_",
+    "_atom_site_label",
+    "_atom_site_fract_x",
+    "_atom_site_fract_y",
+    "_atom_site_fract_z",
+    "_atom_site_occupancy",
+    ...rows,
+  ];
+
+  it("reads an asymmetric unit that lists both halves of an atom split across a mirror", async () => {
+    // P 1 21/m 1: the mirror x, -y+1/2, z maps H1A onto H1B, so the images
+    // of both land on the same four atoms and their occupancies add up.
+    const text = [
+      "data_p",
+      ...cell(6, 90),
+      "loop_",
+      "_symmetry_equiv_pos_as_xyz",
+      "'x, y, z'",
+      "'-x, y+1/2, -z'",
+      "'-x, -y, -z'",
+      "'x, -y+1/2, z'",
+      ...occupiedSites(
+        "Co1 0.1 0.2 0.3 1",
+        "O1 0.2 0.1 0.6 1",
+        "O2 0.6 0.1 0.2 1",
+        "H1A 0.3 0.27 0.4 0.5",
+        "H1B 0.3 0.23 0.4 0.5",
+      ),
+    ].join("\n");
+    const expanded = expandStructure(await readCif(text));
+    expect(expanded.sites).toHaveLength(16);
+    expect(composition(expanded.sites)).toEqual({ Co: 4, O: 8, H: 4 });
+  });
+
+  it("reads an asymmetric unit that lists two rows a little apart at one position", async () => {
+    const text = [
+      "data_p",
+      ...cell(6, 90),
+      "loop_",
+      "_symmetry_equiv_pos_as_xyz",
+      "'x, y, z'",
+      "'-x, -y, -z'",
+      ...occupiedSites(
+        "Co1 0.1 0.2 0.3 1",
+        "H1A 0.3 0.25 0.4 0.6",
+        "H1B 0.3005 0.25 0.4 0.4",
+      ),
+    ].join("\n");
+    const expanded = expandStructure(await readCif(text));
+    expect(expanded.sites).toHaveLength(4);
+  });
+
+  it("keeps the occupancies of a list that is already expanded", async () => {
+    // Every site is the inversion image of another: the list is the whole
+    // cell, so the half-occupied Fe atoms stay half occupied.
+    const text = [
+      "data_p",
+      ...cell(6, 90),
+      "loop_",
+      "_symmetry_equiv_pos_as_xyz",
+      "'x, y, z'",
+      "'-x, -y, -z'",
+      ...occupiedSites(
+        "Fe1 0.1 0.2 0.3 0.5",
+        "Fe2 0.9 0.8 0.7 0.5",
+        "O1 0.25 0.1 0.4 1",
+        "O2 0.75 0.9 0.6 1",
+      ),
+    ].join("\n");
+    const expanded = expandStructure(await readCif(text));
+    expect(composition(expanded.sites)).toEqual({ Fe: 1, O: 2 });
   });
 });
 

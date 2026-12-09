@@ -7,7 +7,7 @@ import {
   operationsForSpaceGroup,
   readCif,
 } from "../src/index.js";
-import { applyOperation } from "../src/structure/fractional.js";
+import { PositionIndex, applyOperation } from "../src/structure/fractional.js";
 import { periodicAtoms } from "../src/structure/images.js";
 import { latticeFromParameters } from "../src/structure/lattice.js";
 import type { Site } from "../src/structure/types.js";
@@ -180,6 +180,55 @@ describe("expansion", () => {
     // 71 sodium per cell in the formula; the refined occupancies sum a little short.
     expect(counts.Na).toBeGreaterThan(70);
     expect(counts.Na).toBeLessThan(71);
+  });
+});
+
+describe("position index", () => {
+  it("finds what a scan of every position finds, at bucket edges and across the cell faces", () => {
+    // A fixed pseudo-random sequence, so the test is the same every run.
+    let seed = 12345;
+    const random = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    const tolerance = 1e-3;
+    // Coordinates near the bucket edges (multiples of 0.01) and the faces.
+    const coordinate = () =>
+      Math.round(random() * 100) / 100 + (random() - 0.5) * 3 * tolerance;
+    const index = new PositionIndex(tolerance);
+    const positions: [number, number, number][] = [];
+    for (let count = 0; count < 2000; count += 1) {
+      const position: [number, number, number] = [
+        coordinate(),
+        coordinate(),
+        coordinate(),
+      ];
+      positions.push(position);
+      index.add(position);
+    }
+    const within = (p: number[], q: number[]) =>
+      [0, 1, 2].every((axis) => {
+        const delta = Math.abs(p[axis]! - q[axis]!);
+        return Math.abs(delta - Math.round(delta)) <= tolerance;
+      });
+    let matches = 0;
+    for (let count = 0; count < 2000; count += 1) {
+      // Up to twice the tolerance from a listed position per axis, sometimes
+      // a whole cell away.
+      const listed = positions[Math.floor(random() * positions.length)]!;
+      const query = listed.map(
+        (value) =>
+          value +
+          (random() - 0.5) * 4 * tolerance +
+          Math.round(random() * 2 - 1),
+      ) as [number, number, number];
+      const expected = positions.flatMap((position, i) =>
+        within(position, query) ? [i] : [],
+      );
+      expect(index.near(query)).toEqual(expected);
+      matches += expected.length;
+    }
+    expect(matches).toBeGreaterThan(100);
   });
 });
 

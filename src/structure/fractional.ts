@@ -44,6 +44,19 @@ function bucketKey(x: number, y: number, z: number): number {
 }
 
 /**
+ * The buckets, in cyclic order, that a coordinate within `reach` of `value`
+ * can fall in: usually one, two where the reach crosses a bucket edge.
+ */
+function bucketSpan(value: number, reach: number): number[] {
+  const last = bucketOf(value + reach);
+  const span = [bucketOf(value - reach)];
+  while (span[span.length - 1] !== last) {
+    span.push((span[span.length - 1]! + 1) % BUCKETS);
+  }
+  return span;
+}
+
+/**
  * Fractional positions bucketed by where they fall in the cell, so finding
  * those within a tolerance of a position, across the periodic boundaries,
  * takes a few comparisons instead of one per position. The tolerance is per
@@ -76,15 +89,18 @@ export class PositionIndex {
   /** Indices of the positions within tolerance of `position`, ascending. */
   near(position: Vec3): number[] {
     const wrapped = wrapVector(position);
-    const [x, y, z] = wrapped.map(bucketOf) as Vec3;
+    // Only the buckets the tolerance reaches are searched, usually one. The
+    // reach is a hair wider, so rounding at a bucket edge hides no match.
+    const reach = this.tolerance * (1 + 1e-6);
     const found: number[] = [];
-    for (let dx = -1; dx <= 1; dx += 1) {
-      const bx = (x + dx + BUCKETS) % BUCKETS;
-      for (let dy = -1; dy <= 1; dy += 1) {
-        const by = (y + dy + BUCKETS) % BUCKETS;
-        for (let dz = -1; dz <= 1; dz += 1) {
-          const bz = (z + dz + BUCKETS) % BUCKETS;
-          for (const index of this.buckets.get(bucketKey(bx, by, bz)) ?? []) {
+    for (const bx of bucketSpan(wrapped[0], reach)) {
+      for (const by of bucketSpan(wrapped[1], reach)) {
+        for (const bz of bucketSpan(wrapped[2], reach)) {
+          const bucket = this.buckets.get(bucketKey(bx, by, bz));
+          if (!bucket) {
+            continue;
+          }
+          for (const index of bucket) {
             if (samePosition(this.positions[index]!, wrapped, this.tolerance)) {
               found.push(index);
             }

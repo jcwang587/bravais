@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.4.1 - 2026-12-09
+
+- `readCif` reads asymmetric units that list both halves of an atom split
+  across a mirror. A list counts as already expanded only when most of its
+  sites are images of others, and then keeps its occupancies. In any other
+  list, where images of two listed sites land on one atom, their
+  occupancies add up, and a total above 1 is scaled down to a full site.
+- Rows within 1e-3 of each other, the tolerance at which images become one
+  atom, join one site. Before, a second row 1e-4 to 1e-3 away could lose its
+  species when the cell was filled.
+- Rows flagged `_atom_site_calc_flag dum`, such as ring centroids, are
+  skipped instead of drawn as atoms.
+- Hall symbols are matched with their spaces, so `P 6 2` and `P 62` no
+  longer give the same group.
+- Symmetry analysis uses moyo 0.22.3, which fixes the search for elongated
+  and skewed cells and bounds the closure search at loose tolerances.
+- Finding atoms by position searches only the buckets the tolerance reaches,
+  so reading and expanding large structures take about half the time.
+
 ## 0.4.0 - 2026-11-15
 
 - `createViewer` and `createThumbnailRenderer` take a `background` option: the

@@ -4,11 +4,14 @@ import type { SymmetryOperation, Vec3 } from "./types.js";
 /** Generated equivalents this close in fractional coordinates are one atom. */
 const EQUIVALENT_TOLERANCE = 1e-3;
 
-/** A wrapped coordinate this close below 1 is rounding; it belongs at 0. */
-const WRAP_TOLERANCE = 1e-9;
+/** Rotation entries and translations this close to a whole number are one. */
+export const INTEGER_TOLERANCE = 1e-9;
 
-/** Fold a coordinate into [0, 1); a value within `tolerance` below 1 becomes 0. */
-export function wrap(value: number, tolerance = WRAP_TOLERANCE): number {
+/**
+ * Fold a coordinate into [0, 1). Keep the full precision for site
+ * comparisons. Only snap to 0 when a caller asks for it.
+ */
+export function wrap(value: number, tolerance = 0): number {
   if (!Number.isFinite(value)) {
     throw new StructureDataError("Fractional coordinates must be finite.");
   }
@@ -17,8 +20,12 @@ export function wrap(value: number, tolerance = WRAP_TOLERANCE): number {
 }
 
 /** Fold a fractional position into the cell. */
-export function wrapVector(fractional: Vec3): Vec3 {
-  return [wrap(fractional[0]), wrap(fractional[1]), wrap(fractional[2])];
+export function wrapVector(fractional: Vec3, tolerance = 0): Vec3 {
+  return [
+    wrap(fractional[0], tolerance),
+    wrap(fractional[1], tolerance),
+    wrap(fractional[2], tolerance),
+  ];
 }
 
 /** Periodic distance of two fractional positions, per axis, below `tolerance`. */
@@ -71,7 +78,7 @@ export class PositionIndex {
   constructor(private readonly tolerance = EQUIVALENT_TOLERANCE) {
     if (
       !Number.isFinite(tolerance) ||
-      tolerance < WRAP_TOLERANCE ||
+      tolerance < 1e-9 ||
       tolerance > EQUIVALENT_TOLERANCE
     ) {
       throw new StructureDataError(

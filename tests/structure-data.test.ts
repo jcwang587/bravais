@@ -159,6 +159,43 @@ describe("readStructure", () => {
     expect(expandStructure(expanded)).toEqual(expanded);
   });
 
+  it.each([
+    [0.9999999995, 7.5e-10, 2],
+    [0.9999999985, 0.9999999994, 1],
+  ] as const)(
+    "compares %s and %s across a cell face before snapping",
+    async (x, y, count) => {
+      for (const [first, second] of [
+        [x, y],
+        [y, x],
+      ] as const) {
+        const data = {
+          ...cubic(["Fe", first, 0.3, 0.4], ["Co", second, 0.3, 0.4]),
+          positionTolerance: 1e-9,
+          operations: ["x, y, z", "x, -y, z"],
+        };
+        const structure = await readStructure(data);
+        expect(structure.sites).toHaveLength(count);
+        expect(structure.sites[0]!.fractional[0]).toBe(first);
+        const expanded = expandStructure(structure);
+        expect(expanded.sites).toHaveLength(count * 2);
+        expect(expandStructure(expanded)).toEqual(expanded);
+      }
+    },
+  );
+
+  it("compares generated positions before snapping them for display", async () => {
+    const data = {
+      ...cubic(["Fe", 0.4999999995, 0.2, 0.3], ["O", 0.50000000075, 0.2, 0.3]),
+      positionTolerance: 1e-9,
+      operations: ["x, y, z", "x+1/2, y, z"],
+    };
+    const expanded = expandStructure(await readStructure(data));
+    expect(expanded.sites).toHaveLength(4);
+    expect(expanded.sites[1]!.fractional[0]).toBeCloseTo(0.9999999995, 14);
+    expect(buildScene(expanded).atoms[1]!.fractional[0]).toBe(0);
+  });
+
   it("uses the same tolerance when deciding whether a list is already expanded", async () => {
     const data = {
       ...cubic(
@@ -329,6 +366,34 @@ describe("readStructure", () => {
       gamma: 90,
       vectors,
     });
+  });
+
+  it("keeps a narrow angle between nearly parallel cell vectors", async () => {
+    const vectors: Structure["lattice"]["vectors"] = [
+      [1e8, 0, 0],
+      [1e8, 1, 0],
+      [0, 0, 1],
+    ];
+    const { lattice } = await readStructure({
+      ...cubic(["Si", 0, 0, 0]),
+      lattice: { vectors },
+    });
+    expect(lattice.vectors).toEqual(vectors);
+    expect(lattice.gamma).toBeCloseTo((Math.atan(1e-8) * 180) / Math.PI, 14);
+  });
+
+  it("checks vector volume even when rounded angles look coplanar", async () => {
+    const vectors: Structure["lattice"]["vectors"] = [
+      [1e8, 0, 0],
+      [0, 1e8, 0],
+      [1e8, 1e8, 0.01],
+    ];
+    const { lattice } = await readStructure({
+      ...cubic(["Si", 0, 0, 0]),
+      lattice: { vectors },
+    });
+    expect(lattice.vectors).toEqual(vectors);
+    expect(lattice.alpha + lattice.beta).toBeCloseTo(lattice.gamma, 12);
   });
 
   it("accepts typed arrays, as structured clones of reader output carry them", async () => {

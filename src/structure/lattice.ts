@@ -13,17 +13,26 @@ export function determinant([a, b, c]: Mat3): number {
   );
 }
 
-/** A finite, non-degenerate cell with physically possible lengths and angles. */
-export function isUsableCell(lattice: Lattice): boolean {
+/** The vectors determine the volume even if their angles round to a plane. */
+export function isUsableBasis(lattice: Lattice): boolean {
   const { a, b, c, alpha, beta, gamma, vectors } = lattice;
   const volume = Math.abs(determinant(vectors));
-  const angleSum = alpha + beta + gamma;
   return (
     [a, b, c].every((length) => Number.isFinite(length) && length > 0) &&
-    angleSum < 360 &&
-    2 * Math.max(alpha, beta, gamma) < angleSum &&
+    [alpha, beta, gamma].every(Number.isFinite) &&
     Number.isFinite(volume) &&
     volume >= MIN_VOLUME
+  );
+}
+
+/** Check supplied angles as well as the basis constructed from them. */
+export function isUsableCell(lattice: Lattice): boolean {
+  const { alpha, beta, gamma } = lattice;
+  const angleSum = alpha + beta + gamma;
+  return (
+    angleSum < 360 &&
+    2 * Math.max(alpha, beta, gamma) < angleSum &&
+    isUsableBasis(lattice)
   );
 }
 
@@ -62,21 +71,34 @@ export function latticeFromParameters(parameters: LatticeParameters): Lattice {
 export function latticeFromVectors(vectors: Mat3): Lattice {
   const [a, b, c] = vectors;
   const length = (v: Vec3) => Math.hypot(v[0], v[1], v[2]);
-  const angle = (u: Vec3, v: Vec3) =>
-    Math.acos(
-      clamp(
-        (u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) / (length(u) * length(v)),
-        -1,
-        1,
-      ),
-    ) / DEGREES;
+  const la = length(a);
+  const lb = length(b);
+  const lc = length(c);
+  const unit = (v: Vec3, size: number): Vec3 => [
+    v[0] / size,
+    v[1] / size,
+    v[2] / size,
+  ];
+  const ua = unit(a, la);
+  const ub = unit(b, lb);
+  const uc = unit(c, lc);
+  // The cross product retains small angles even when the cosine rounds to 1.
+  const angle = (u: Vec3, v: Vec3) => {
+    const sine = Math.hypot(
+      u[1] * v[2] - u[2] * v[1],
+      u[2] * v[0] - u[0] * v[2],
+      u[0] * v[1] - u[1] * v[0],
+    );
+    const cosine = u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
+    return Math.atan2(sine, cosine) / DEGREES;
+  };
   return {
-    a: length(a),
-    b: length(b),
-    c: length(c),
-    alpha: angle(b, c),
-    beta: angle(a, c),
-    gamma: angle(a, b),
+    a: la,
+    b: lb,
+    c: lc,
+    alpha: angle(ub, uc),
+    beta: angle(ua, uc),
+    gamma: angle(ua, ub),
     vectors,
   };
 }

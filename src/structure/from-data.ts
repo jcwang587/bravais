@@ -2,9 +2,10 @@ import { parseSymmetryOperation } from "../cif/symmetry-operations.js";
 import { resolveOperations } from "../symmetry/resolve.js";
 import { isElementSymbol } from "./elements.js";
 import { StructureDataError } from "./errors.js";
-import { wrapVector } from "./fractional.js";
+import { INTEGER_TOLERANCE, wrapVector } from "./fractional.js";
 import {
   determinant,
+  isUsableBasis,
   isUsableCell,
   latticeFromParameters,
   latticeFromVectors,
@@ -63,9 +64,6 @@ export interface StructureData {
   /** The space group by Hall symbol, Hermann-Mauguin symbol or number. */
   spaceGroup?: Partial<SpaceGroupInfo> | null;
 }
-
-/** Rotation entries and translations this close to a whole number are one. */
-const INTEGER_TOLERANCE = 1e-9;
 
 function fail(message: string): never {
   throw new StructureDataError(message);
@@ -133,7 +131,7 @@ function readLattice(value: unknown): Lattice {
       vector(rows[2], "lattice.vectors[2]"),
     ];
     const lattice = latticeFromVectors(vectors);
-    if (!isUsableCell(lattice)) {
+    if (!isUsableBasis(lattice)) {
       fail(
         "lattice.vectors form no usable cell: no volume or invalid geometry.",
       );
@@ -277,6 +275,7 @@ function readOperation(value: unknown, where: string): SymmetryOperation {
     rotation: rotation(value["rotation"], `${where}.rotation`),
     translation: wrapVector(
       vector(value["translation"], `${where}.translation`),
+      INTEGER_TOLERANCE,
     ),
   };
 }

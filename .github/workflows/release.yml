@@ -46,6 +46,10 @@ jobs:
 
   release:
     needs: publish
+    # Serialize the Latest check and release creation across tags.
+    concurrency:
+      group: github-release
+      queue: max
     runs-on: ubuntu-latest
     permissions:
       contents: write

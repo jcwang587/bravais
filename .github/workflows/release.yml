@@ -1,32 +1,26 @@
 name: Release
 
-# Pushing a tag such as v0.1.0 publishes that version to npm with provenance
-# and opens a GitHub release with generated notes. The tag must match the
-# version in package.json. npm is signed into with GitHub's OIDC token, so no
-# npm token is stored: npmjs.com must list this repository and this file as a
-# trusted publisher of bravais. A version already on npm is skipped and only
-# gets its GitHub release.
-
+# npmjs.com must list this repository and workflow as a trusted publisher.
 on:
   push:
     tags: ["v*"]
 
 permissions:
-  contents: write # gh release create
-  id-token: write # trusted publishing and provenance
+  contents: read
 
 jobs:
   publish:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # trusted publishing and provenance
     steps:
       - uses: actions/checkout@v7
-      - name: Tag matches package.json
-        run: |
-          version="v$(node -p "require('./package.json').version")"
-          test "$version" = "$GITHUB_REF_NAME" || {
-            echo "tag $GITHUB_REF_NAME does not match package.json $version"
-            exit 1
-          }
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Preview and validate release notes
+        run: python3 .github/release_notes.py "$GITHUB_REF_NAME" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/setup-node@v7
         with:
           # Trusted publishing needs npm 11.5.1 or newer, which Node 24 bundles.
@@ -43,11 +37,34 @@ jobs:
           if npm view "bravais@${GITHUB_REF_NAME#v}" version >/dev/null 2>&1; then
             echo "bravais@${GITHUB_REF_NAME#v} is already published"
           else
-            npm publish --provenance --access public
+            dist_tag=latest
+            if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+              dist_tag=next
+            fi
+            npm publish --provenance --access public --tag "$dist_tag"
           fi
-      - name: GitHub release, unless it exists
-        run: |
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 ||
-            gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes
+
+  release:
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Create the GitHub release unless it exists
         env:
           GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" --json url; then
+            exit 0
+          fi
+          python3 .github/release_notes.py "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
+          flags=()
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
+            flags+=(--prerelease)
+          fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" \
+            --notes-file "$RUNNER_TEMP/notes.md" "${flags[@]}"

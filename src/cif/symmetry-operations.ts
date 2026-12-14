@@ -1,4 +1,4 @@
-import { wrap } from "../structure/fractional.js";
+import { INTEGER_TOLERANCE, wrap } from "../structure/fractional.js";
 import type { SymmetryOperation, Vec3 } from "../structure/types.js";
 import { CifStructureError } from "./errors.js";
 
@@ -61,8 +61,13 @@ export function parseSymmetryOperation(text: string): SymmetryOperation {
         row[axis] = (row[axis] ?? 0) + coefficient;
       }
     }
+    if (!Number.isFinite(shift) || !row.every(Number.isFinite)) {
+      throw new CifStructureError(
+        "Symmetry operation coefficients must be finite.",
+      );
+    }
     rotation.push(...row);
-    translation.push(wrap(shift));
+    translation.push(wrap(shift, INTEGER_TOLERANCE));
   }
 
   return { rotation, translation: translation as Vec3 };

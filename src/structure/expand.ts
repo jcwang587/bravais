@@ -1,10 +1,5 @@
 import { listingClosure } from "./closure.js";
-import {
-  EQUIVALENT_TOLERANCE,
-  PositionIndex,
-  applyOperation,
-  wrapVector,
-} from "./fractional.js";
+import { PositionIndex, applyOperation, wrapVector } from "./fractional.js";
 import { mergeSpecies, scaleOverfullSites } from "./sites.js";
 import { IDENTITY_OPERATION, type Site, type Structure } from "./types.js";
 
@@ -18,7 +13,7 @@ import { IDENTITY_OPERATION, type Site, type Structure } from "./types.js";
  */
 export function expandStructure(structure: Structure): Structure {
   const sites: Site[] = [];
-  const kept = new PositionIndex(EQUIVALENT_TOLERANCE);
+  const kept = new PositionIndex(structure.positionTolerance);
   // Per atom, the last listed site an image of which landed on it. A site on
   // a special position lands on one atom more than once and counts once.
   const reachedBy: number[] = [];
@@ -41,6 +36,7 @@ export function expandStructure(structure: Structure): Structure {
       preExpanded ??= listingClosure(
         structure.sites,
         structure.operations,
+        structure.positionTolerance,
       ).preExpanded;
       if (preExpanded) {
         continue;

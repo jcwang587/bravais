@@ -1,15 +1,25 @@
-import {
-  EQUIVALENT_TOLERANCE,
-  PositionIndex,
-  applyOperation,
-} from "./fractional.js";
+import { PositionIndex, applyOperation } from "./fractional.js";
 import type { Site, SymmetryOperation } from "./types.js";
 
 export interface ListingClosure {
   /** Most listed sites are symmetry images of other listed sites: the list is already expanded. */
   preExpanded: boolean;
-  /** Every image of every listed site is itself a listed site. */
+  /** Every image has a listed site with the same species and occupancies. */
   closed: boolean;
+}
+
+/** The order of species tied in occupancy has no chemical significance. */
+function sameContents(a: Site, b: Site): boolean {
+  return (
+    a.species.length === b.species.length &&
+    a.species.every(({ element, occupancy }) =>
+      b.species.some(
+        (other) =>
+          other.element === element &&
+          Math.abs(other.occupancy - occupancy) <= 1e-6,
+      ),
+    )
+  );
 }
 
 /**
@@ -23,8 +33,9 @@ export interface ListingClosure {
 export function listingClosure(
   sites: Site[],
   operations: SymmetryOperation[],
+  positionTolerance?: number,
 ): ListingClosure {
-  const positions = new PositionIndex(EQUIVALENT_TOLERANCE);
+  const positions = new PositionIndex(positionTolerance);
   for (const site of sites) {
     positions.add(site.fractional);
   }
@@ -38,6 +49,16 @@ export function listingClosure(
         closed = false;
       } else if (hits.some((hit) => hit !== siteIndex)) {
         isImage = true;
+        // The positional test still decides whether the listing looks
+        // expanded. Only an expanded listing must also repeat its chemistry.
+        if (
+          closed &&
+          !hits.some(
+            (hit) => hit === siteIndex || sameContents(site, sites[hit]!),
+          )
+        ) {
+          closed = false;
+        }
       }
     }
     if (isImage) {

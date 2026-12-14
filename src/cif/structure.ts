@@ -1,5 +1,5 @@
 import { elementFromCifSymbol } from "../structure/elements.js";
-import { latticeFromParameters } from "../structure/lattice.js";
+import { isUsableCell, latticeFromParameters } from "../structure/lattice.js";
 import { assembleSites, type SiteRow } from "../structure/sites.js";
 import type {
   Site,
@@ -87,10 +87,15 @@ function readSites(block: CifBlock): Site[] {
       );
     }
     const occupancy = parseCifNumber(occupancies?.[row]) ?? 1;
+    if (occupancy < 0) {
+      throw new CifStructureError(
+        `Atom site ${JSON.stringify(label)} has negative occupancy.`,
+      );
+    }
     rows.push({ label, element, occupancy, fractional: [x, y, z] });
   }
 
-  const sites = assembleSites(rows);
+  const sites = assembleSites(rows, CifStructureError);
   if (sites.length === 0) {
     throw new CifStructureError(
       `${block.name || "The CIF"} has no atom sites with coordinates.`,
@@ -147,6 +152,11 @@ export function parseCifStructure(block: CifBlock): ParsedCifStructure {
     beta: requireNumber(block, "_cell_angle_beta"),
     gamma: requireNumber(block, "_cell_angle_gamma"),
   });
+  if (!isUsableCell(lattice)) {
+    throw new CifStructureError(
+      `${block.name || "The CIF"} has cell lengths or angles that do not form a cell.`,
+    );
+  }
   return {
     lattice,
     sites: readSites(block),

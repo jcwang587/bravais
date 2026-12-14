@@ -2,8 +2,14 @@ import { parseSymmetryOperation } from "../cif/symmetry-operations.js";
 import { resolveOperations } from "../symmetry/resolve.js";
 import { isElementSymbol } from "./elements.js";
 import { StructureDataError } from "./errors.js";
-import { wrapVector } from "./fractional.js";
-import { latticeFromParameters, latticeFromVectors } from "./lattice.js";
+import { INTEGER_TOLERANCE, wrapVector } from "./fractional.js";
+import {
+  determinant,
+  isUsableBasis,
+  isUsableCell,
+  latticeFromParameters,
+  latticeFromVectors,
+} from "./lattice.js";
 import { assembleSites, type SiteRow } from "./sites.js";
 import type {
   Lattice,
@@ -39,11 +45,15 @@ export interface StructureData {
   lattice: LatticeParameters | { vectors: Mat3 };
   /**
    * The sites as listed: an asymmetric unit that `operations` or
-   * `spaceGroup` expands, or every atom of the cell. Species within 1e-3 of
-   * one position, in fractional coordinates, belong to one site, as the rows
-   * of a CIF do.
+   * `spaceGroup` expands, or every atom of the cell.
    */
   sites: SiteData[];
+  /**
+   * Fractional tolerance per axis for grouping sites and their images.
+   * From 1e-9 to the default 1e-3. Use a smaller value for precise data
+   * where neighbouring images must stay distinct.
+   */
+  positionTolerance?: number;
   /**
    * x' = R x + t on fractional coordinates, as `SymmetryOperation`s with R
    * row-major, or as strings such as `"-x, y+1/2, -z"`. They must include
@@ -54,12 +64,6 @@ export interface StructureData {
   /** The space group by Hall symbol, Hermann-Mauguin symbol or number. */
   spaceGroup?: Partial<SpaceGroupInfo> | null;
 }
-
-/** Rotation entries and translations this close to a whole number are one. */
-const INTEGER_TOLERANCE = 1e-9;
-
-/** A cell smaller than this, in cubic ångström, has no volume. */
-const MIN_VOLUME = 1e-6;
 
 function fail(message: string): never {
   throw new StructureDataError(message);
@@ -110,14 +114,6 @@ function vector(value: unknown, where: string): Vec3 {
   ];
 }
 
-function determinant([a, b, c]: Mat3): number {
-  return (
-    a[0] * (b[1] * c[2] - b[2] * c[1]) -
-    a[1] * (b[0] * c[2] - b[2] * c[0]) +
-    a[2] * (b[0] * c[1] - b[1] * c[0])
-  );
-}
-
 function readLattice(value: unknown): Lattice {
   if (!isRecord(value)) {
     fail(
@@ -134,10 +130,13 @@ function readLattice(value: unknown): Lattice {
       vector(rows[1], "lattice.vectors[1]"),
       vector(rows[2], "lattice.vectors[2]"),
     ];
-    if (Math.abs(determinant(vectors)) < MIN_VOLUME) {
-      fail("lattice.vectors lie in one plane: the cell has no volume.");
+    const lattice = latticeFromVectors(vectors);
+    if (!isUsableBasis(lattice)) {
+      fail(
+        "lattice.vectors form no usable cell: no volume or invalid geometry.",
+      );
     }
-    return latticeFromVectors(vectors);
+    return lattice;
   }
   const parameters: LatticeParameters = {
     a: positive(value["a"], "lattice.a"),
@@ -148,7 +147,7 @@ function readLattice(value: unknown): Lattice {
     gamma: positive(value["gamma"], "lattice.gamma"),
   };
   const lattice = latticeFromParameters(parameters);
-  if (!(Math.abs(determinant(lattice.vectors)) >= MIN_VOLUME)) {
+  if (!isUsableCell(lattice)) {
     fail(
       `lattice angles ${parameters.alpha}, ${parameters.beta} and ${parameters.gamma} degrees do not form a cell.`,
     );
@@ -242,7 +241,11 @@ function rotation(value: unknown, where: string): number[] {
     [matrix[3]!, matrix[4]!, matrix[5]!],
     [matrix[6]!, matrix[7]!, matrix[8]!],
   ];
-  if (Math.abs(Math.abs(determinant(rows)) - 1) > INTEGER_TOLERANCE) {
+  const det = determinant(rows);
+  if (
+    !Number.isFinite(det) ||
+    Math.abs(Math.abs(det) - 1) > INTEGER_TOLERANCE
+  ) {
     fail(`${where} must have determinant 1 or -1.`);
   }
   return matrix.map(Math.round);
@@ -272,6 +275,7 @@ function readOperation(value: unknown, where: string): SymmetryOperation {
     rotation: rotation(value["rotation"], `${where}.rotation`),
     translation: wrapVector(
       vector(value["translation"], `${where}.translation`),
+      INTEGER_TOLERANCE,
     ),
   };
 }
@@ -355,7 +359,12 @@ export async function readStructure(data: StructureData): Promise<Structure> {
     fail(`Structure data must be an object, not ${describe(data)}.`);
   }
   const lattice = readLattice(data["lattice"]);
-  const sites = assembleSites(readSiteRows(data["sites"]));
+  const { positionTolerance } = data;
+  const sites = assembleSites(
+    readSiteRows(data["sites"]),
+    StructureDataError,
+    positionTolerance,
+  );
   const spaceGroup = readSpaceGroup(data["spaceGroup"]);
   const operations = await resolveOperations(
     {
@@ -365,6 +374,11 @@ export async function readStructure(data: StructureData): Promise<Structure> {
       spaceGroup,
     },
     StructureDataError,
+    positionTolerance,
   );
-  return { lattice, sites, operations, spaceGroup };
+  const structure: Structure = { lattice, sites, operations, spaceGroup };
+  if (positionTolerance !== undefined) {
+    structure.positionTolerance = positionTolerance;
+  }
+  return structure;
 }

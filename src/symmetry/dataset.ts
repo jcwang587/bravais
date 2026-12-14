@@ -78,7 +78,12 @@ function labelSpecies(sites: Site[]): {
   const labelByKey = new Map<string, number>();
   const speciesByLabel = new Map<number, Species[]>();
   const numbers = sites.map((site) => {
-    const key = JSON.stringify(site.species);
+    // Equal shares may be listed in either order. Keep the source order
+    // for drawing and compare a separate, canonical list for the analysis.
+    const key = site.species
+      .map(({ element, occupancy }) => `${element}:${occupancy}`)
+      .sort()
+      .join("|");
     let label = labelByKey.get(key);
     if (label === undefined) {
       label = labelByKey.size + 1;
@@ -160,6 +165,9 @@ export async function symmetryDataset(
   const entry = hall_symbol_entry(dataset.hall_number);
   const type = space_group_type(dataset.number);
   const standard = standardStructure(dataset, speciesByLabel, entry);
+  if (structure.positionTolerance !== undefined) {
+    standard.positionTolerance = structure.positionTolerance;
+  }
   return {
     number: dataset.number,
     symbol: dataset.hm_symbol,

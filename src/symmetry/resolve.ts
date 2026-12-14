@@ -18,7 +18,7 @@ const ANGLE_TOLERANCE = 0.01;
 
 function misfitError(ErrorClass: StructureErrorClass): StructureError {
   return new ErrorClass(
-    "The symmetry does not fit the listed atoms: they are already expanded, yet the operations generate positions that are not listed.",
+    "The symmetry does not fit the listed atoms: they are already expanded, yet the operations do not preserve positions, species and occupancies.",
   );
 }
 
@@ -26,8 +26,9 @@ function assertFits(
   sites: Site[],
   operations: SymmetryOperation[],
   ErrorClass: StructureErrorClass,
+  positionTolerance?: number,
 ): void {
-  const closure = listingClosure(sites, operations);
+  const closure = listingClosure(sites, operations, positionTolerance);
   if (closure.preExpanded && !closure.closed) {
     throw misfitError(ErrorClass);
   }
@@ -78,9 +79,10 @@ function axesOfCell({
 export async function resolveOperations(
   parsed: StructureListing,
   ErrorClass: StructureErrorClass,
+  positionTolerance?: number,
 ): Promise<SymmetryOperation[]> {
   if (parsed.operations) {
-    assertFits(parsed.sites, parsed.operations, ErrorClass);
+    assertFits(parsed.sites, parsed.operations, ErrorClass, positionTolerance);
     return parsed.operations;
   }
   const { spaceGroup } = parsed;
@@ -94,11 +96,11 @@ export async function resolveOperations(
   const settings = await operationSettings(spaceGroup);
   if (settings.length === 1) {
     const [only] = settings;
-    assertFits(parsed.sites, only!.operations, ErrorClass);
+    assertFits(parsed.sites, only!.operations, ErrorClass, positionTolerance);
     return only!.operations;
   }
   const closures = settings.map((setting) =>
-    listingClosure(parsed.sites, setting.operations),
+    listingClosure(parsed.sites, setting.operations, positionTolerance),
   );
   const fitting = settings.find(
     (_, index) => closures[index]!.preExpanded && closures[index]!.closed,

@@ -1,4 +1,5 @@
-import { EQUIVALENT_TOLERANCE, PositionIndex, wrap } from "./fractional.js";
+import { StructureDataError, type StructureError } from "./errors.js";
+import { PositionIndex, wrap } from "./fractional.js";
 import type { Site, Species, Vec3 } from "./types.js";
 
 /** Totals this far above 1 are more than rounding. */
@@ -32,12 +33,18 @@ export function mergeSpecies(
  * little more, and some files list far more; either way the species are
  * scaled down to a full site, so the drawn atom makes sense.
  */
-export function scaleOverfullSites(sites: Site[]): void {
+export function scaleOverfullSites(
+  sites: Site[],
+  ErrorClass: typeof StructureError = StructureDataError,
+): void {
   for (const site of sites) {
     const total = site.species.reduce(
       (sum, species) => sum + species.occupancy,
       0,
     );
+    if (!Number.isFinite(total)) {
+      throw new ErrorClass("Total site occupancy must be finite.");
+    }
     if (total > 1 + OVERFULL_TOLERANCE) {
       for (const species of site.species) {
         species.occupancy /= total;
@@ -48,16 +55,19 @@ export function scaleOverfullSites(sites: Site[]): void {
 
 /**
  * Sites from rows of one species at one position, the way a CIF lists its
- * atoms. Positions are wrapped into the cell. Rows within
- * `EQUIVALENT_TOLERANCE` of an earlier row join its site, the tolerance that
- * makes them one atom when the cell is filled. The site keeps that row's
- * label, adds up the occupancy of a repeated element and sorts its species
- * by descending occupancy. A site whose occupancies add up to more than 1 is
- * scaled down to a full site.
+ * atoms. Positions are wrapped into the cell. Rows within the tolerance
+ * used to expand the cell join one site. The site keeps the first label,
+ * adds up the occupancy of a repeated element and sorts its species by
+ * descending occupancy. A site whose occupancies add up to more than 1
+ * is scaled down to a full site.
  */
-export function assembleSites(rows: Iterable<SiteRow>): Site[] {
+export function assembleSites(
+  rows: Iterable<SiteRow>,
+  ErrorClass: typeof StructureError,
+  positionTolerance?: number,
+): Site[] {
   const sites: Site[] = [];
-  const positions = new PositionIndex(EQUIVALENT_TOLERANCE);
+  const positions = new PositionIndex(positionTolerance);
   for (const row of rows) {
     const fractional: Vec3 = [
       wrap(row.fractional[0]),
@@ -77,6 +87,6 @@ export function assembleSites(rows: Iterable<SiteRow>): Site[] {
       });
     }
   }
-  scaleOverfullSites(sites);
+  scaleOverfullSites(sites, ErrorClass);
   return sites;
 }

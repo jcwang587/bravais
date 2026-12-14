@@ -2,6 +2,31 @@ import type { Lattice, LatticeParameters, Mat3, Vec3 } from "./types.js";
 
 const DEGREES = Math.PI / 180;
 
+/** A cell smaller than this, in cubic ångström, has no volume. */
+const MIN_VOLUME = 1e-6;
+
+export function determinant([a, b, c]: Mat3): number {
+  return (
+    a[0] * (b[1] * c[2] - b[2] * c[1]) -
+    a[1] * (b[0] * c[2] - b[2] * c[0]) +
+    a[2] * (b[0] * c[1] - b[1] * c[0])
+  );
+}
+
+/** A finite, non-degenerate cell with physically possible lengths and angles. */
+export function isUsableCell(lattice: Lattice): boolean {
+  const { a, b, c, alpha, beta, gamma, vectors } = lattice;
+  const volume = Math.abs(determinant(vectors));
+  const angleSum = alpha + beta + gamma;
+  return (
+    [a, b, c].every((length) => Number.isFinite(length) && length > 0) &&
+    angleSum < 360 &&
+    2 * Math.max(alpha, beta, gamma) < angleSum &&
+    Number.isFinite(volume) &&
+    volume >= MIN_VOLUME
+  );
+}
+
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
 }

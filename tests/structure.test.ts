@@ -184,6 +184,12 @@ describe("expansion", () => {
 });
 
 describe("position index", () => {
+  it("rejects a non-finite position before looking up buckets", () => {
+    const index = new PositionIndex(1e-3);
+    expect(() => index.near([NaN, 0, 0])).toThrow(/finite/);
+    expect(() => index.add([Infinity, 0, 0])).toThrow(/finite/);
+  });
+
   it("finds what a scan of every position finds, at bucket edges and across the cell faces", () => {
     // A fixed pseudo-random sequence, so the test is the same every run.
     let seed = 12345;
@@ -312,6 +318,16 @@ describe("symmetry fit", () => {
     "_atom_site_occupancy",
     ...rows,
   ];
+
+  it("rejects overflow when repeated rows add to a non-finite occupancy", async () => {
+    const text = [
+      "data_p",
+      ...cell(6, 90),
+      ...occupiedSites("Fe1 0 0 0 1e308", "Fe2 0 0 0 1e308"),
+    ].join("\n");
+    await expect(readCif(text)).rejects.toThrow(CifStructureError);
+    await expect(readCif(text)).rejects.toThrow(/occupancy must be finite/);
+  });
 
   it("reads an asymmetric unit that lists both halves of an atom split across a mirror", async () => {
     // P 1 21/m 1: the mirror x, -y+1/2, z maps H1A onto H1B, so the images

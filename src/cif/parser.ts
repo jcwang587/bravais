@@ -1,4 +1,4 @@
-import { CifSyntaxError } from "./errors.js";
+import { CifStructureError, CifSyntaxError } from "./errors.js";
 import { tokenizeCif, type CifToken } from "./tokenizer.js";
 
 export interface CifLoop {
@@ -85,7 +85,13 @@ export function parseCifNumber(
   if (!/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(text)) {
     return null;
   }
-  return Number(text);
+  const number = Number(text);
+  if (!Number.isFinite(number)) {
+    throw new CifStructureError(
+      `CIF number ${JSON.stringify(text)} is outside the finite range.`,
+    );
+  }
+  return number;
 }
 
 function isLoopTerminator(token: CifToken | undefined): boolean {

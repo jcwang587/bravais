@@ -13,7 +13,7 @@ export interface SceneAtom {
   species: Species[];
   /** Cartesian position in ångström. */
   position: Vec3;
-  /** Fractional position; image atoms lie on the far faces, edges or corners. */
+  /** Fractional position; image atoms repeat sites near the opposite faces, edges or corners. */
   fractional: Vec3;
   /** True for a boundary site repeated on the opposite face, edge or corner. */
   isImage: boolean;
@@ -70,6 +70,7 @@ export function buildScene(
   const atoms: SceneAtom[] = periodicAtoms(
     structure.sites,
     options.imageAtoms ?? true,
+    structure.positionTolerance,
   ).map((atom) => {
     const site = structure.sites[atom.siteIndex]!;
     const majority = site.species[0];

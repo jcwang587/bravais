@@ -56,6 +56,8 @@ export interface Structure {
   /** Operations that generate the full cell from `sites`; the identity alone once expanded. */
   operations: SymmetryOperation[];
   spaceGroup: SpaceGroupInfo;
+  /** Fractional position tolerance per axis, if supplied to readStructure. */
+  positionTolerance?: number;
 }
 
 /**

@@ -61,6 +61,11 @@ export function parseSymmetryOperation(text: string): SymmetryOperation {
         row[axis] = (row[axis] ?? 0) + coefficient;
       }
     }
+    if (!Number.isFinite(shift) || !row.every(Number.isFinite)) {
+      throw new CifStructureError(
+        "Symmetry operation coefficients must be finite.",
+      );
+    }
     rotation.push(...row);
     translation.push(wrap(shift));
   }

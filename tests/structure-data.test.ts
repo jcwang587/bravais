@@ -5,6 +5,7 @@ import {
   SpaceGroupLookupError,
   StructureDataError,
   StructureError,
+  buildScene,
   expandStructure,
   parseCif,
   parseCifStructure,
@@ -76,6 +77,25 @@ describe("readStructure", () => {
     },
   );
 
+  it("rejects a non-finite sum before scaling the species of a site", async () => {
+    const data: StructureData = {
+      ...cubic(),
+      sites: [
+        {
+          fractional: [0, 0, 0],
+          species: [
+            { element: "Fe", occupancy: 1e308 },
+            { element: "Co", occupancy: 1e308 },
+          ],
+        },
+      ],
+    };
+    await expect(readStructure(data)).rejects.toThrow(StructureDataError);
+    await expect(readStructure(data)).rejects.toThrow(
+      /occupancy must be finite/,
+    );
+  });
+
   it("joins species listed one per row at a shared position into one site", async () => {
     const structure = await readStructure({
       ...cubic(),
@@ -108,6 +128,108 @@ describe("readStructure", () => {
         species: [{ element: "O", occupancy: 1 }],
       },
     ]);
+  });
+
+  it("keeps distinct sites and their mirror images at the requested precision", async () => {
+    const data: StructureData = {
+      ...cubic(),
+      sites: [
+        {
+          fractional: [0.0002, 0.3, 0.4],
+          species: [{ element: "O", occupancy: 0.25 }],
+        },
+        {
+          fractional: [0.0004, 0.3, 0.4],
+          species: [{ element: "O", occupancy: 0.125 }],
+        },
+      ],
+      operations: ["x, y, z", "-x, y, z"],
+    };
+    const coarse = await readStructure(data);
+    expect(coarse).not.toHaveProperty("positionTolerance");
+    expect(expandStructure(coarse).sites).toHaveLength(1);
+
+    const precise = await readStructure({ ...data, positionTolerance: 1e-6 });
+    expect(precise.sites).toHaveLength(2);
+    const restored = await readStructure(JSON.parse(JSON.stringify(precise)));
+    const expanded = expandStructure(restored);
+    expect(expanded.sites.map((site) => site.species[0]!.occupancy)).toEqual([
+      0.25, 0.25, 0.125, 0.125,
+    ]);
+    expect(expandStructure(expanded)).toEqual(expanded);
+  });
+
+  it("uses the same tolerance when deciding whether a list is already expanded", async () => {
+    const data = {
+      ...cubic(
+        ["Fe", 0.2, 0.3, 0.4],
+        ["Fe", 0.8002, 0.7, 0.6],
+        ["O", 0.1, 0.1, 0.2],
+      ),
+      operations: ["x, y, z", "-x, -y, -z"],
+    };
+    // The two iron sites are only approximate inversion partners.
+    await expect(readStructure(data)).rejects.toThrow(/already expanded/);
+    const precise = await readStructure({ ...data, positionTolerance: 1e-6 });
+    expect(expandStructure(precise).sites).toHaveLength(6);
+  });
+
+  it("preserves a precise position near a face and repeats it across the cell", async () => {
+    const data = cubic(["Fe", 0.99998, 0.2, 0.3]);
+    const ordinary = buildScene(await readStructure(data));
+    expect(ordinary.atoms.map((atom) => atom.fractional[0])).toEqual([0, 1]);
+    const precise = buildScene(
+      await readStructure({ ...data, positionTolerance: 1e-6 }),
+    );
+    expect(precise.atoms).toHaveLength(2);
+    expect(precise.atoms[0]!.fractional[0]).toBe(0.99998);
+    expect(precise.atoms[1]!.fractional[0]).toBeCloseTo(-0.00002, 10);
+    expect(precise.atoms[1]!.isImage).toBe(true);
+  });
+
+  it.each([0, -1, 1e-10, 1e-2, NaN, Infinity])(
+    "rejects an invalid position tolerance of %s",
+    async (positionTolerance) => {
+      await expect(
+        readStructure({ ...cubic(["Fe", 0, 0, 0]), positionTolerance }),
+      ).rejects.toThrow(StructureDataError);
+    },
+  );
+
+  it("refuses operations that swap unlike atoms or unequal occupancies in a full cell", async () => {
+    for (const other of [
+      { element: "O", occupancy: 1 },
+      { element: "Fe", occupancy: 0.5 },
+    ]) {
+      await expect(
+        readStructure({
+          ...cubic(),
+          sites: [
+            { fractional: [0.1, 0.2, 0.3], species: [{ element: "Fe" }] },
+            { fractional: [0.9, 0.8, 0.7], species: [other] },
+          ],
+          operations: ["x, y, z", "-x, -y, -z"],
+        }),
+      ).rejects.toThrow(/species and occupancies/);
+    }
+  });
+
+  it("accepts a full cell with identical mixtures in different row orders", async () => {
+    const species = [
+      { element: "Fe", occupancy: 0.5 },
+      { element: "Co", occupancy: 0.5 },
+    ];
+    const structure = await readStructure({
+      ...cubic(),
+      sites: [
+        { fractional: [0.1, 0.2, 0.3], species },
+        { fractional: [0.9, 0.8, 0.7], species: [...species].reverse() },
+      ],
+      operations: ["x, y, z", "-x, -y, -z"],
+    });
+    expect(
+      expandStructure(structure).sites.map((site) => site.species),
+    ).toEqual([species, species]);
   });
 
   it("scales an overfull site to a full one", async () => {
@@ -271,6 +393,11 @@ describe("readStructure", () => {
       "a missing angle",
       { ...base, lattice: { a: 4, b: 4, c: 4, alpha: 90, beta: 90 } },
       /lattice\.gamma must be a finite number/,
+    ],
+    [
+      "an angle above 180 degrees",
+      { ...base, lattice: { ...base.lattice, gamma: 270 } },
+      /do not form a cell/,
     ],
     [
       "angles that form no cell",

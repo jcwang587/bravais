@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.5.0 - 2026-12-14
+
+- `readStructure` accepts `positionTolerance` in the input data, from `1e-9`
+  to the default `1e-3` per fractional coordinate. A tighter tolerance
+  keeps nearby split sites distinct when reading and expanding a structure
+  and limits how far the drawing can move an atom onto a cell face.
+- For a list of sites that is already expanded, symmetry operations must
+  preserve each site's species and occupancies. Symmetry analysis gives
+  the same result whichever way round equal shares of two species are
+  listed.
+- `readCif` and `readStructure` reject invalid cells, non-finite coordinates,
+  negative occupancies and site totals that overflow. A non-finite
+  coordinate could previously stall the search for nearby atoms.
+
 ## 0.4.1 - 2026-12-09
 
 - `readCif` reads asymmetric units that list both halves of an atom split

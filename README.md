@@ -51,6 +51,12 @@ const structure = await readStructure({
 missing or malformed; the result works everywhere a structure from `readCif`
 does.
 
+For positions already refined or assigned to exact symmetry orbits, pass
+`positionTolerance: 1e-6` in the data. This keeps close but distinct atoms
+apart when reading sites and expanding their images. The tolerance is per
+fractional coordinate, from `1e-9` to the default `1e-3`. A tighter tolerance
+also limits how far a displayed atom can snap to a cell face.
+
 ## Built with
 
 - [three.js](https://threejs.org/) for rendering.

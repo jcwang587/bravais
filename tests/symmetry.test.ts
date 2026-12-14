@@ -1,9 +1,33 @@
 import { describe, expect, it } from "vitest";
 
-import { expandStructure, readCif, symmetryDataset } from "../src/index.js";
+import {
+  expandStructure,
+  readCif,
+  readStructure,
+  symmetryDataset,
+} from "../src/index.js";
 import { fixture, fixtureNames } from "./helpers.js";
 
 describe("symmetry analysis", () => {
+  it("finds the same body centring when a site's equal shares change order", async () => {
+    const species = [
+      { element: "Fe", occupancy: 0.5 },
+      { element: "Co", occupancy: 0.5 },
+    ];
+    const structure = await readStructure({
+      lattice: { a: 4, b: 4, c: 4, alpha: 90, beta: 90, gamma: 90 },
+      sites: [
+        { fractional: [0, 0, 0], species },
+        { fractional: [0.5, 0.5, 0.5], species: [...species].reverse() },
+      ],
+      positionTolerance: 1e-6,
+    });
+    const dataset = await symmetryDataset(structure);
+    expect(dataset.number).toBe(229);
+    expect(dataset.standard.positionTolerance).toBe(1e-6);
+    expect(structure.sites[1]!.species).toEqual([...species].reverse());
+  });
+
   it("names the standard setting whatever the file calls it", async () => {
     const perovskite = await symmetryDataset(
       await readCif(fixture("CaTiO3-1567488.cif")),

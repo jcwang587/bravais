@@ -1,13 +1,17 @@
+import { StructureDataError } from "./errors.js";
 import type { SymmetryOperation, Vec3 } from "./types.js";
 
 /** Generated equivalents this close in fractional coordinates are one atom. */
-export const EQUIVALENT_TOLERANCE = 1e-3;
+const EQUIVALENT_TOLERANCE = 1e-3;
 
 /** A wrapped coordinate this close below 1 is rounding; it belongs at 0. */
 const WRAP_TOLERANCE = 1e-9;
 
 /** Fold a coordinate into [0, 1); a value within `tolerance` below 1 becomes 0. */
 export function wrap(value: number, tolerance = WRAP_TOLERANCE): number {
+  if (!Number.isFinite(value)) {
+    throw new StructureDataError("Fractional coordinates must be finite.");
+  }
   const wrapped = value - Math.floor(value);
   return wrapped >= 1 - tolerance ? 0 : wrapped;
 }
@@ -48,12 +52,10 @@ function bucketKey(x: number, y: number, z: number): number {
  * can fall in: usually one, two where the reach crosses a bucket edge.
  */
 function bucketSpan(value: number, reach: number): number[] {
+  // Even twice the largest allowed reach is less than a bucket width.
+  const first = bucketOf(value - reach);
   const last = bucketOf(value + reach);
-  const span = [bucketOf(value - reach)];
-  while (span[span.length - 1] !== last) {
-    span.push((span[span.length - 1]! + 1) % BUCKETS);
-  }
-  return span;
+  return first === last ? [first] : [first, last];
 }
 
 /**
@@ -66,17 +68,27 @@ export class PositionIndex {
   private readonly buckets = new Map<number, number[]>();
   private readonly positions: Vec3[] = [];
 
-  constructor(private readonly tolerance: number) {}
+  constructor(private readonly tolerance = EQUIVALENT_TOLERANCE) {
+    if (
+      !Number.isFinite(tolerance) ||
+      tolerance < WRAP_TOLERANCE ||
+      tolerance > EQUIVALENT_TOLERANCE
+    ) {
+      throw new StructureDataError(
+        "positionTolerance must be a number from 1e-9 to 1e-3.",
+      );
+    }
+  }
 
   /** Add a position; its index counts up from 0 in the order added. */
   add(position: Vec3): number {
     const index = this.positions.length;
-    this.positions.push(position);
     const key = bucketKey(
       bucketOf(position[0]),
       bucketOf(position[1]),
       bucketOf(position[2]),
     );
+    this.positions.push(position);
     const bucket = this.buckets.get(key);
     if (bucket) {
       bucket.push(index);

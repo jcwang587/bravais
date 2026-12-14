@@ -68,6 +68,35 @@ describe("CifSyntaxError", () => {
 });
 
 describe("CifStructureError", () => {
+  it.each([
+    ["_cell_length_a 4", "_cell_length_a 0"],
+    ["_cell_length_a 4", "_cell_length_a -4"],
+    ["_cell_length_a 4", "_cell_length_a 1e400"],
+    ["_cell_angle_alpha 90", "_cell_angle_alpha 0"],
+    ["_cell_angle_beta 90", "_cell_angle_beta 270"],
+    ["_cell_angle_gamma 90", "_cell_angle_gamma 180"],
+    ["Na1 Na 0 0 0", "Na1 Na 1e400 0 0"],
+  ])(
+    "rejects invalid structure values such as %s replaced by %s",
+    async (from, to) => {
+      await expect(readCif(P1.replace(from, to))).rejects.toBeInstanceOf(
+        CifStructureError,
+      );
+    },
+  );
+
+  it("rejects a negative or overflowing occupancy", async () => {
+    const text = P1.replace(
+      "_atom_site_fract_z",
+      "_atom_site_fract_z\n_atom_site_occupancy",
+    ).replace("Cl1 Cl 0.5 0.5 0.5", "Cl1 Cl 0.5 0.5 0.5 1");
+    for (const value of ["-0.1", "1e400"]) {
+      await expect(
+        readCif(text.replace("Na1 Na 0 0 0", `Na1 Na 0 0 0 ${value}`)),
+      ).rejects.toBeInstanceOf(CifStructureError);
+    }
+  });
+
   it("is thrown for a block without a cell", () => {
     const text = P1.replace(/_cell_length_a 4\n/, "");
     expect(() => parseCifStructure(block(text))).toThrow(CifStructureError);

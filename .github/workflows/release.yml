@@ -62,9 +62,6 @@ jobs:
             exit 0
           fi
           python3 .github/release_notes.py "$GITHUB_REF_NAME" > "$RUNNER_TEMP/notes.md"
-          flags=()
-          if [[ "$GITHUB_REF_NAME" == *-* ]]; then
-            flags+=(--prerelease)
-          fi
+          status_flag=$(python3 .github/release_notes.py "$GITHUB_REF_NAME" --release-flag)
           gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" \
-            --notes-file "$RUNNER_TEMP/notes.md" "${flags[@]}"
+            --notes-file "$RUNNER_TEMP/notes.md" "$status_flag"

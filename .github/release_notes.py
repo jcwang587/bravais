@@ -28,6 +28,28 @@ def version(tag):
     return (int(major), int(minor), int(patch), stage or "stable", int(number or 0))
 
 
+def release_flag(tag):
+    """Keep a delayed stable release from displacing a newer published version."""
+    current = version(tag)
+    if "-" in tag:
+        return "--prerelease"
+    published = subprocess.check_output(
+        [
+            "gh",
+            "api",
+            "--paginate",
+            "repos/{owner}/{repo}/releases?per_page=100",
+            "--jq",
+            ".[] | select(.draft == false and .prerelease == false) | .tag_name",
+        ],
+        encoding="utf-8",
+    )
+    for other in published.splitlines():
+        if TAG.fullmatch(other) and version(other) > current:
+            return "--latest=false"
+    return "--latest=true"
+
+
 def previous(tag, tags):
     current = version(tag)
     candidates = {}
@@ -106,4 +128,8 @@ def render(tag, commit=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("tag", help="Version tag, for example v1.2.3")
-    print(render(parser.parse_args().tag))
+    parser.add_argument(
+        "--release-flag", action="store_true", help="Choose the GitHub release status"
+    )
+    args = parser.parse_args()
+    print(release_flag(args.tag) if args.release_flag else render(args.tag))

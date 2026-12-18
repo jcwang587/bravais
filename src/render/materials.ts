@@ -49,7 +49,8 @@ function patchShader(
  * Occupancy sectors live in a texture: each site owns a run of texels, each
  * holding the colour of one sector and the angle fraction where it begins.
  * The first sector takes the instance colour; the rest, and the vacancy,
- * come from the texels. Unused texels start at 1, which no angle reaches.
+ * come from the texels. Unused texels start at 1, and the shader skips
+ * every texel that starts there.
  */
 export const SECTOR_TEXELS_PER_SITE = 8;
 export const SECTOR_SITES_PER_ROW = 256;
@@ -138,7 +139,10 @@ gl_FragDepth = (vDepthCoefficients.x * sphereZ + vDepthCoefficients.y) * 0.5 + 0
     vec4 sector = texelFetch(sectorTexture, ivec2(sectorColumn + k, sectorRow), 0);
     bool vacant = sector.a >= ${VACANCY_FLAG}.0;
     float start = vacant ? sector.a - ${VACANCY_FLAG}.0 : sector.a;
-    if (sectorAngle >= start) {
+    // Just left of 12 o'clock, fract() can round a tiny negative angle up to
+    // exactly 1, so the start is tested rather than the angle: a compiler
+    // that assumes fract() stays below 1 may drop a test of the angle.
+    if (start < 1.0 && sectorAngle >= start) {
       sectorColor = sector.rgb;
       sectorOpacity = vacant ? vacancyOpacity : 1.0;
     }

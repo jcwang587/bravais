@@ -1,7 +1,5 @@
-## v0.5.0
+## v0.5.1
 
 ### Changes
 
-- Set `positionTolerance` in `readStructure` to keep nearby split sites distinct. The range is `1e-9` to `1e-3` per fractional coordinate, with `1e-3` as the default.
-- Symmetry checks on expanded sites now account for species and occupancies.
-- `readCif` and `readStructure` reject invalid cells, nonfinite coordinates, negative occupancies and site totals that overflow.
+- Atoms no longer show a thin white line from their centre to 12 o'clock. It appeared on atoms centred exactly on a pixel column, most often the cell's centre atom on a canvas an odd number of device pixels wide.
